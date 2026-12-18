@@ -10,6 +10,7 @@ import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -20,6 +21,7 @@ import java.util.concurrent.Executors;
 public class Http {
     public interface Handler { String handle(String body) throws Exception; }
 
+    private static final int MAX_BODY = 8 * 1024 * 1024;
     private final String path;
     private final Handler handler;
     private ServerSocket ss;
@@ -89,32 +91,39 @@ public class Http {
                 int c = line.indexOf(':');
                 if (c > 0) h.put(line.substring(0, c).trim().toLowerCase(Locale.ROOT), line.substring(c + 1).trim());
             }
+            // Check path and method BEFORE reading the body, so unauthenticated requests can't make us allocate anything.
+            if (target.equals("/health")) { send(out, 200, "text/plain", "ok"); return; }
+            if (!MessageDigest.isEqual(target.getBytes(StandardCharsets.UTF_8), path.getBytes(StandardCharsets.UTF_8))) {
+                send(out, 404, "text/plain", "not found"); return;
+            }
+            if (!method.equals("POST")) { send(out, 405, "text/plain", "use POST"); return; }
+
             byte[] body = new byte[0];
             if (h.containsKey("content-length")) {
-                int n = Integer.parseInt(h.get("content-length"));
-                if (n > 8 * 1024 * 1024) { send(out, 413, "text/plain", "too large"); return; }
+                int n;
+                try { n = Integer.parseInt(h.get("content-length")); } catch (NumberFormatException e) { send(out, 400, "text/plain", "bad length"); return; }
+                if (n < 0) { send(out, 400, "text/plain", "bad length"); return; }
+                if (n > MAX_BODY) { send(out, 413, "text/plain", "too large"); return; }
                 body = readN(in, n);
             } else if ("chunked".equalsIgnoreCase(h.get("transfer-encoding"))) {
                 ByteArrayOutputStream b = new ByteArrayOutputStream();
                 while (true) {
                     String sz = readLine(in);
                     if (sz == null) break;
-                    int n = Integer.parseInt(sz.split(";")[0].trim(), 16);
+                    long n;
+                    try { n = Long.parseLong(sz.split(";")[0].trim(), 16); } catch (NumberFormatException e) { send(out, 400, "text/plain", "bad chunk"); return; }
+                    if (n < 0 || b.size() + n > MAX_BODY) { send(out, 413, "text/plain", "too large"); return; }
                     if (n == 0) { readLine(in); break; }
-                    b.write(readN(in, n));
+                    b.write(readN(in, (int) n));
                     readLine(in);
                 }
                 body = b.toByteArray();
             }
 
-            if (target.equals("/health")) { send(out, 200, "text/plain", "ok"); return; }
-            if (!target.equals(path)) { send(out, 404, "text/plain", "not found"); return; }
-            if (method.equals("GET")) { send(out, 405, "text/plain", "use POST"); return; }
-            if (!method.equals("POST")) { send(out, 405, "text/plain", "method not allowed"); return; }
             String resp = handler.handle(new String(body, StandardCharsets.UTF_8));
             if (resp == null) send(out, 202, "text/plain", "");
             else send(out, 200, "application/json", resp);
-        } catch (Exception e) {
+        } catch (Throwable e) { // Throwable: an Error here must not kill the whole app
             Bridge.log("http: " + e);
         }
     }
