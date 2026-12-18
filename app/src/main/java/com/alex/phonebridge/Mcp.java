@@ -109,7 +109,11 @@ public class Mcp {
         }
         ControlService c = ControlService.inst;
         if (c == null) return text("PhoneBridge accessibility service is not enabled on the phone.", true);
-        Bridge.log("→ " + name + " " + (name.equals("unlock") ? "" : a.toString()));
+        // Never log the PIN or typed text: it can be a password, and the log is shown on screen and in logcat.
+        String logged = name.equals("unlock") ? ""
+                : name.equals("type_text") ? "(" + a.optString("text").length() + " символов)"
+                : a.toString();
+        Bridge.log("→ " + name + " " + logged);
         try {
             switch (name) {
                 case "screenshot": {

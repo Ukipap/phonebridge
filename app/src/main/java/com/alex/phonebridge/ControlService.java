@@ -282,8 +282,10 @@ public class ControlService extends AccessibilityService {
         b.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, cur + text);
         boolean ok = f.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, b);
         if (!ok) {
-            getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("pb", text));
+            ClipboardManager cm = getSystemService(ClipboardManager.class);
+            cm.setPrimaryClip(ClipData.newPlainText("pb", text));
             ok = f.performAction(AccessibilityNodeInfo.ACTION_PASTE);
+            cm.clearPrimaryClip(); // don't leave the typed text (maybe a password) in the clipboard
         }
         if (submit) {
             SystemClock.sleep(150);

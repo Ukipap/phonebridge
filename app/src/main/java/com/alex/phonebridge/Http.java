@@ -75,7 +75,7 @@ public class Http {
 
     private void serve(Socket s) {
         try (Socket sock = s) {
-            sock.setSoTimeout(120000);
+            sock.setSoTimeout(15000); // slow or idle clients don't keep a thread busy for minutes
             InputStream in = new BufferedInputStream(sock.getInputStream());
             OutputStream out = sock.getOutputStream();
             String req = readLine(in);
