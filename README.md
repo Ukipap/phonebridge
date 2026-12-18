@@ -37,8 +37,17 @@ Also included: a quick-settings tile, autostart after reboot, a notification lis
 ## Security
 
 Anyone who has the tunnel URL (or the ntfy topic) can control the phone, so treat both like a password.
-The token and topic are random and generated on the device. The unlock PIN is stored in the app's private
-preferences on the phone. This is a personal tool, so only install it on your own device.
+The token and topic are random and generated on the device. If either may have leaked, tap
+«🔄 Новая ссылка и код» to replace both; the old ones stop working and the old topic gets a `revoked` message.
+
+The unlock PIN is encrypted with an AES key kept in the Android Keystore. Typed text and the PIN are never
+written to the log.
+
+The Cloudflare tunnel decrypts traffic on Cloudflare's side, and the current URL is stored on ntfy.sh. The
+localtunnel.me fallback is **off by default**, because that third-party relay would see everything (screenshots,
+notifications, typed text); turn it on in the app only if you accept that.
+
+This is a personal tool, so only install it on your own device.
 
 ## Install a build
 

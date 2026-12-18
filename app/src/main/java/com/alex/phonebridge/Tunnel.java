@@ -57,8 +57,13 @@ public class Tunnel {
     private void run() {
         int cfFails = 0;
         long backoff = 3000;
+        boolean ltNoticeShown = false;
         while (!stopped) {
-            boolean useLt = cfFails >= 2;
+            boolean useLt = cfFails >= 2 && Bridge.localtunnelAllowed(ctx);
+            if (cfFails >= 2 && !useLt && !ltNoticeShown) {
+                Bridge.log("Cloudflare не подключается. Запасной localtunnel выключен в настройках, продолжаю пробовать Cloudflare");
+                ltNoticeShown = true;
+            }
             try {
                 if (useLt) runLocaltunnel(); else runCloudflared();
                 backoff = 3000;

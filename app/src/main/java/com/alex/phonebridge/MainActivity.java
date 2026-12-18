@@ -1,6 +1,7 @@
 package com.alex.phonebridge;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.ComponentName;
@@ -87,6 +88,7 @@ public class MainActivity extends Activity {
         codeView = label(root, Bridge.topic(this), 14, false);
         codeView.setTypeface(Typeface.MONOSPACE);
         button(root, "Скопировать код", v -> copy(Bridge.topic(this), "Код скопирован"));
+        button(root, "🔄 Новая ссылка и код (если старые могли утечь)", v -> confirmReset());
 
         label(root, "Настройка (один раз)", 15, true);
         accBtn = button(root, "", v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
@@ -102,8 +104,8 @@ public class MainActivity extends Activity {
         pin.setText(Bridge.pin(this));
         root.addView(pin);
         button(root, "Сохранить PIN", v -> {
-            Bridge.prefs(this).edit().putString("pin", pin.getText().toString().trim()).apply();
-            toast("PIN сохранён");
+            Bridge.setPin(this, pin.getText().toString().trim());
+            toast("PIN сохранён (зашифрован)");
         });
 
         CheckBox auto = new CheckBox(this);
@@ -111,6 +113,12 @@ public class MainActivity extends Activity {
         auto.setChecked(Bridge.autostart(this));
         auto.setOnCheckedChangeListener((cb, on) -> Bridge.prefs(this).edit().putBoolean("autostart", on).apply());
         root.addView(auto);
+
+        CheckBox lt = new CheckBox(this);
+        lt.setText("Разрешить запасной туннель localtunnel, если Cloudflare не работает (сторонний сервис видит весь трафик)");
+        lt.setChecked(Bridge.localtunnelAllowed(this));
+        lt.setOnCheckedChangeListener((cb, on) -> Bridge.prefs(this).edit().putBoolean("allow_lt", on).apply());
+        root.addView(lt);
 
         label(root, "Журнал", 15, true);
         log = new TextView(this);
@@ -151,6 +159,27 @@ public class MainActivity extends Activity {
         notifBtn.setText((notif ? "✅" : "❌") + " Доступ к уведомлениям");
         batBtn.setText((bat ? "✅" : "❌") + " Батарея без ограничений");
         log.setText(Bridge.logText(40));
+    }
+
+    private void confirmReset() {
+        new AlertDialog.Builder(this)
+                .setTitle("Сделать новую ссылку и код?")
+                .setMessage("Старая ссылка и старый код перестанут работать. Новый код нужно будет заново отправить Claude.")
+                .setPositiveButton("Сделать новые", (d, w) -> resetSecrets())
+                .setNegativeButton("Отмена", null)
+                .show();
+    }
+
+    private void resetSecrets() {
+        String oldTopic = Bridge.topic(this);
+        new Thread(() -> Tunnel.publish(oldTopic, "revoked")).start(); // tell clients on the old code it's gone
+        boolean wasRunning = BridgeService.running;
+        if (wasRunning) BridgeService.stop(this);
+        Bridge.resetSecrets(this);
+        codeView.setText(Bridge.topic(this));
+        Bridge.log("Ссылка и код заменены");
+        if (wasRunning) h.postDelayed(() -> { BridgeService.start(this); refresh(); }, 1500);
+        toast("Готово. Отправь Claude новый код");
     }
 
     private void copy(String text, String msg) {
